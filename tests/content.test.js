@@ -220,6 +220,26 @@ test('manual PiP is not claimed as tab-switch PiP when the page is hidden', () =
     assert.ok(!harness.video.presentationModes.includes('inline'));
 });
 
+test('manual PiP survives a focused tab return with window switch disabled', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    harness.evaluate('togglePiP()');
+
+    // Switch to another tab and back; the page has focus again on return
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+
+    harness.setFocus(true);
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    harness.window.dispatch('focus', { isTrusted: true });
+
+    assert.equal(harness.video.webkitPresentationMode, 'picture-in-picture');
+    assert.ok(!harness.video.presentationModes.includes('inline'));
+});
+
 test('focus with window switch enabled clears the tab-switch marker', () => {
     const harness = loadContentScript();
 

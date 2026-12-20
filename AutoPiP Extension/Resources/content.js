@@ -329,10 +329,11 @@ document.addEventListener("visibilitychange", (event) => {
     } else {
         // With window switch disabled, PiP that started because the page became
         // hidden ends as soon as the page is visible again, even when focus has
-        // not arrived yet. With window switch enabled it has to wait for focus,
-        // because another window may still be the active one.
-        const endsWhenVisible = pipEnteredOnHide && !windowSwitchEnabled;
-        if (document.hasFocus() || endsWhenVisible) {
+        // not arrived yet, and PiP the tab switch does not own (e.g. started
+        // manually) is left alone. With window switch enabled it has to wait
+        // for focus, because another window may still be the active one.
+        const shouldEnd = windowSwitchEnabled ? document.hasFocus() : pipEnteredOnHide;
+        if (shouldEnd) {
             pipEnteredOnHide = false;
             if (isPiPActive(video)) {
                 debugLog('Disabling PiP on tab switch');
