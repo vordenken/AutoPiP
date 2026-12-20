@@ -149,6 +149,140 @@ test('trusted tab switch enters and leaves Picture-in-Picture', () => {
     assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
 });
 
+test('tab-switch PiP ends when the page is visible again with window switch disabled', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    // The window gets fully covered while another app is active
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture']);
+
+    // The page becomes visible before focus has returned
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
+
+    // The focus that follows has nothing left to do
+    harness.setFocus(true);
+    harness.window.dispatch('focus', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
+});
+
+test('focus ends tab-switch PiP when the visibility event was missed', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+
+    harness.document.hidden = false;
+    harness.setFocus(true);
+    harness.window.dispatch('focus', { isTrusted: true });
+
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
+});
+
+test('focus leaves manually started PiP alone with window switch disabled', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    harness.evaluate('togglePiP()');
+    harness.window.dispatch('focus', { isTrusted: true });
+
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture']);
+});
+
+test('manual PiP is not claimed as tab-switch PiP when the page is hidden', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    harness.evaluate('togglePiP()');
+    assert.equal(harness.video.webkitPresentationMode, 'picture-in-picture');
+
+    // The window gets fully covered while manual PiP is already active
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    assert.equal(harness.evaluate('pipEnteredOnHide'), false);
+
+    // Visible again before focus: the manual session stays
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    assert.equal(harness.video.webkitPresentationMode, 'picture-in-picture');
+
+    // The focus that follows leaves it alone as well
+    harness.setFocus(true);
+    harness.window.dispatch('focus', { isTrusted: true });
+    assert.equal(harness.video.webkitPresentationMode, 'picture-in-picture');
+    assert.ok(!harness.video.presentationModes.includes('inline'));
+});
+
+test('manual PiP survives a focused tab return with window switch disabled', () => {
+    const harness = loadContentScript();
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+
+    harness.evaluate('togglePiP()');
+
+    // Switch to another tab and back; the page has focus again on return
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+
+    harness.setFocus(true);
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    harness.window.dispatch('focus', { isTrusted: true });
+
+    assert.equal(harness.video.webkitPresentationMode, 'picture-in-picture');
+    assert.ok(!harness.video.presentationModes.includes('inline'));
+});
+
+test('focus with window switch enabled clears the tab-switch marker', () => {
+    const harness = loadContentScript();
+
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+
+    // Visible before focus, then the window-switch focus path ends the PiP
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    harness.setFocus(true);
+    harness.window.dispatch('focus', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
+    assert.equal(harness.evaluate('pipEnteredOnHide'), false);
+
+    // A later manual session with window switch disabled survives focus
+    harness.dispatchMessage({ command: 'toggleWindowSwitch', enabled: false });
+    harness.evaluate('togglePiP()');
+    harness.window.dispatch('focus', { isTrusted: true });
+
+    assert.deepEqual(
+        harness.video.presentationModes,
+        ['picture-in-picture', 'inline', 'picture-in-picture']
+    );
+});
+
+test('tab-switch PiP waits for focus with window switch enabled', () => {
+    const harness = loadContentScript();
+
+    harness.setFocus(false);
+    harness.document.hidden = true;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+
+    // Visible again, but another window is still the active one
+    harness.document.hidden = false;
+    harness.document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture']);
+
+    harness.setFocus(true);
+    harness.window.dispatch('focus', { isTrusted: true });
+    assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
+});
+
 test('untrusted visibility events are ignored', () => {
     const harness = loadContentScript();
 
