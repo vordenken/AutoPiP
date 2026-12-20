@@ -19,6 +19,7 @@ let listMode = 'blacklist'; // 'blacklist' | 'whitelist'
 let keyboardShortcutEnabled = false;
 let keyboardShortcutKey = 'p';
 let keyboardShortcutModifier = 'alt';
+let pipEnteredOnHide = false; // True while PiP was entered because the page became hidden (tab switch, covered or minimized window)
 
 // Debug logging helper
 function debugLog(...args) {
@@ -317,14 +318,23 @@ document.addEventListener("visibilitychange", (event) => {
     debugLog('Tab visibility changed, hidden:', document.hidden);
 
     if (document.hidden) {
+        pipEnteredOnHide = false;
         if (isVideoPlayable(video)) {
             debugLog('Enabling PiP on tab switch');
-            enablePiP();
+            pipEnteredOnHide = enablePiP();
         }
     } else {
-        if (document.hasFocus() && isPiPActive(video)) {
+        // With window switch disabled, PiP that started because the page became
+        // hidden ends as soon as the page is visible again, even when focus has
+        // not arrived yet. With window switch enabled it has to wait for focus,
+        // because another window may still be the active one.
+        const endsWhenVisible = pipEnteredOnHide && !windowSwitchEnabled;
+        if (isPiPActive(video) && (document.hasFocus() || endsWhenVisible)) {
             debugLog('Disabling PiP on tab switch');
             disablePiP();
+        }
+        if (document.hasFocus()) {
+            pipEnteredOnHide = false;
         }
     }
 });
@@ -367,6 +377,17 @@ window.addEventListener("focus", (event) => {
 
     // Check if window switch is enabled before proceeding
     if (!windowSwitchEnabled) {
+        // PiP that started on tab switch still has to end if focus arrives
+        // after the page became visible. Manually started PiP is left alone.
+        if (pipEnteredOnHide) {
+            pipEnteredOnHide = false;
+            const video = getVideo();
+            if (video && document.hasFocus() && isPiPActive(video)) {
+                debugLog('Disabling PiP on focus after tab switch');
+                disablePiP();
+            }
+            return;
+        }
         debugLog('Window switch is disabled, ignoring focus');
         return;
     }
@@ -498,23 +519,27 @@ if (document.readyState === 'loading') {
 
 // === PIP CONTROL FUNCTIONS ===
 
+/**
+ * Enter PiP for the current video if automatic PiP is allowed right now
+ * @returns {boolean} - True if PiP was requested
+ */
 function enablePiP() {
     // Check global on/off switch first
     if (!autopipEnabled) {
         debugLog('AutoPiP is disabled globally, skipping PiP activation');
-        return;
+        return false;
     }
 
     // Check if current site is blocked by active list
     if (isSiteBlocked()) {
         debugLog('Site is blocked, skipping PiP activation');
-        return;
+        return false;
     }
     
     const video = getVideo();
     if (!video) {
         debugLog('No video element found for PiP');
-        return;
+        return false;
     }
     
     if (!isVideoPlayable(video)) {
@@ -523,19 +548,20 @@ function enablePiP() {
             currentTime: video.currentTime,
             ended: video.ended
         });
-        return;
+        return false;
     }
     
     try {
         if (setWebkitPresentationMode(video, 'picture-in-picture')) {
             debugLog('PiP enabled successfully');
-        } else {
-            debugLog('PiP not supported on this video element');
+            return true;
         }
+        debugLog('PiP not supported on this video element');
     } catch (error) {
         console.error('[AutoPiP] PiP enable exception:', error.message || error);
         debugLog('PiP activation exception:', error.name);
     }
+    return false;
 }
 
 function disablePiP() {
