@@ -320,8 +320,11 @@ document.addEventListener("visibilitychange", (event) => {
     if (document.hidden) {
         pipEnteredOnHide = false;
         if (isVideoPlayable(video)) {
+            // PiP that is already active (e.g. started manually) is not a
+            // tab-switch session, so it must not be claimed as one.
+            const wasActive = Boolean(isPiPActive(video));
             debugLog('Enabling PiP on tab switch');
-            pipEnteredOnHide = enablePiP();
+            pipEnteredOnHide = enablePiP() && !wasActive;
         }
     } else {
         // With window switch disabled, PiP that started because the page became
@@ -329,12 +332,12 @@ document.addEventListener("visibilitychange", (event) => {
         // not arrived yet. With window switch enabled it has to wait for focus,
         // because another window may still be the active one.
         const endsWhenVisible = pipEnteredOnHide && !windowSwitchEnabled;
-        if (isPiPActive(video) && (document.hasFocus() || endsWhenVisible)) {
-            debugLog('Disabling PiP on tab switch');
-            disablePiP();
-        }
-        if (document.hasFocus()) {
+        if (document.hasFocus() || endsWhenVisible) {
             pipEnteredOnHide = false;
+            if (isPiPActive(video)) {
+                debugLog('Disabling PiP on tab switch');
+                disablePiP();
+            }
         }
     }
 });
@@ -375,12 +378,17 @@ window.addEventListener("focus", (event) => {
         return;
     }
 
+    // Focus on a visible page always ends a tab-switch PiP session, whichever
+    // branch below handles it. Clearing the marker here keeps it from going
+    // stale and being applied to a later, manually started PiP.
+    const endTabSwitchPiP = pipEnteredOnHide;
+    pipEnteredOnHide = false;
+
     // Check if window switch is enabled before proceeding
     if (!windowSwitchEnabled) {
         // PiP that started on tab switch still has to end if focus arrives
         // after the page became visible. Manually started PiP is left alone.
-        if (pipEnteredOnHide) {
-            pipEnteredOnHide = false;
+        if (endTabSwitchPiP) {
             const video = getVideo();
             if (video && document.hasFocus() && isPiPActive(video)) {
                 debugLog('Disabling PiP on focus after tab switch');
