@@ -3,17 +3,19 @@
 
 import Sparkle
 
-private class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
+@MainActor
+private final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UserDefaults.standard.bool(forKey: "BetaUpdatesEnabled") ? Set(["beta"]) : Set()
     }
 }
 
-class UpdateController {
+@MainActor
+final class UpdateController {
     private let delegate = UpdaterDelegate()
     private let updaterController: SPUStandardUpdaterController
     
-    var updater: SPUUpdater { updaterController.updater }
+    private var updater: SPUUpdater { updaterController.updater }
     
     init() {
         updaterController = SPUStandardUpdaterController(

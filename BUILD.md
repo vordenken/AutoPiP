@@ -10,6 +10,25 @@ open AutoPiP.xcodeproj
 
 Then build and run the `AutoPiP` scheme in Xcode.
 
+All targets use Swift 6 language mode with complete concurrency checking. The
+host app declares its UI and updater isolation explicitly; Xcode 26 and later
+also apply MainActor default isolation and Approachable Concurrency settings.
+The app's minimum supported system remains macOS 13.5.
+
+Host UI regression tests can run separately from Safari integration tests:
+
+```bash
+xcodebuild test -project AutoPiP.xcodeproj -scheme AutoPiP \
+  -destination 'platform=macOS,arch=arm64' \
+  -only-testing:AutoPiPUITests/AutoPiPUITests \
+  -only-testing:AutoPiPUITests/AutoPiPUITestsLaunchTests \
+  -parallel-testing-enabled NO
+```
+
+Use the configured development signing identity for UI tests. Their launch
+arguments select onboarding or the main view and disable automatic updates
+without changing saved preferences; they do not open Safari.
+
 ## How to Release
 
 AutoPiP is built and released automatically via GitHub Actions. **`semver.txt`** is the single source of truth for version and changelog.

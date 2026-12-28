@@ -8,7 +8,7 @@ final class SafariSmokeTests: XCTestCase {
     private var openedTestTab = false
     private var openedSwitchTab = false
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         continueAfterFailure = false
         guard ProcessInfo.processInfo.environment["AUTOPIP_FIXTURE_URL"] != nil else {
             throw XCTSkip("Run scripts/run_safari_smoke.sh to start the local video fixture")
@@ -27,7 +27,7 @@ final class SafariSmokeTests: XCTestCase {
         openedTestTab = true
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         if openedTestTab {
             safari.activate()
             if openedSwitchTab {

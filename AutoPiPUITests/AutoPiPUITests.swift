@@ -10,34 +10,70 @@ import XCTest
 final class AutoPiPUITests: XCTestCase {
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
-        app.launch()
+    func testOnboardingNavigation() {
+        let app = launchApp(onboardingCompleted: false)
+        XCTAssertTrue(app.staticTexts["Welcome to AutoPiP"].waitForExistence(timeout: 10))
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
+        app.buttons["Continue"].click()
+        XCTAssertTrue(app.staticTexts["Features"].waitForExistence(timeout: 5))
+
+        app.buttons["Back"].click()
+        XCTAssertTrue(app.staticTexts["Welcome to AutoPiP"].waitForExistence(timeout: 5))
+
+        app.buttons["Continue"].click()
+        XCTAssertTrue(app.staticTexts["Features"].waitForExistence(timeout: 5))
+        app.buttons["Continue"].click()
+        XCTAssertTrue(app.staticTexts["Updates"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.checkBoxes["Automatically check for updates"].exists)
+        XCTAssertTrue(app.checkBoxes["Automatically download updates"].exists)
+        XCTAssertTrue(app.checkBoxes["Include beta updates"].exists)
+        XCTAssertTrue(app.buttons["Done – Open Safari"].exists)
+
+        app.buttons["Back"].click()
+        XCTAssertTrue(app.staticTexts["Features"].waitForExistence(timeout: 5))
     }
 
     @MainActor
-    func testLaunchPerformance() throws {
-        if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
-            // This measures how long it takes to launch your application.
-            measure(metrics: [XCTApplicationLaunchMetric()]) {
-                XCUIApplication().launch()
-            }
+    func testMainViewDisplaysUpdateSettings() {
+        let app = launchApp(onboardingCompleted: true)
+        XCTAssertTrue(app.buttons["Open Safari Settings…"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Check for Updates Now"].exists)
+        XCTAssertTrue(app.checkBoxes["Automatically check for updates"].exists)
+        XCTAssertTrue(app.checkBoxes["Include beta updates"].exists)
+        let downloads = app.checkBoxes["Automatically download updates"]
+        XCTAssertTrue(downloads.exists)
+        XCTAssertFalse(downloads.isEnabled)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'v'")).firstMatch.exists)
+    }
+
+    @MainActor
+    func testLaunchPerformance() {
+        let app = configuredApp(onboardingCompleted: false)
+        measure(metrics: [XCTApplicationLaunchMetric()]) {
+            app.launch()
         }
+    }
+
+    @MainActor
+    private func configuredApp(onboardingCompleted: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        // Argument-domain defaults isolate the selected screen without overwriting saved preferences.
+        app.launchArguments = [
+            "-OnboardingCompleted", onboardingCompleted ? "YES" : "NO",
+            "-SUEnableAutomaticChecks", "NO",
+            "-SUAutomaticallyUpdate", "NO"
+        ]
+        return app
+    }
+
+    @MainActor
+    private func launchApp(onboardingCompleted: Bool) -> XCUIApplication {
+        let app = configuredApp(onboardingCompleted: onboardingCompleted)
+        app.launch()
+        return app
     }
 }

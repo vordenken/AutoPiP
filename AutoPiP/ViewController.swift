@@ -8,27 +8,16 @@
 import Cocoa
 import SafariServices
 import WebKit
+import os
 
 let extensionBundleIdentifier = "com.vd.AutoPiP.Extension"
 
-struct OnboardingSettings {
-    let autoCheck: Bool?
-    let autoDownload: Bool?
-    let beta: Bool?
+@MainActor
+final class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
 
-    init?(jsonString: String) {
-        guard let data = jsonString.data(using: .utf8),
-              let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-
-        autoCheck = values["autoCheck"] as? Bool
-        autoDownload = values["autoDownload"] as? Bool
-        beta = values["beta"] as? Bool
-    }
-}
-
-class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
+    private static let logger = Logger(subsystem: "com.vd.AutoPiP", category: "HostUI")
+    private var stateTask: Task<Void, Never>?
+    private var safariTask: Task<Void, Never>?
 
     @IBOutlet var webView: WKWebView!
 
@@ -37,39 +26,74 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
 
         self.webView.navigationDelegate = self
 
-        self.webView.configuration.userContentController.add(self, name: "controller")
+        self.webView.configuration.userContentController.add(WeakScriptMessageHandler(delegate: self), name: "controller")
 
         self.webView.loadFileURL(Bundle.main.url(forResource: "Main", withExtension: "html")!, allowingReadAccessTo: Bundle.main.resourceURL!)
     }
 
+    deinit {
+        stateTask?.cancel()
+        safariTask?.cancel()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-            webView.evaluateJavaScript("setVersion('\(version)')")
+            webView.callAsyncJavaScript("setVersion(version)", arguments: ["version": version], in: nil, in: .page) { result in
+                if case let .failure(error) = result {
+                    Self.logger.error("Could not display the app version: \(error.localizedDescription)")
+                }
+            }
         }
 
         let onboardingDone = UserDefaults.standard.bool(forKey: "OnboardingCompleted")
 
         if !onboardingDone {
-            webView.evaluateJavaScript("startOnboarding()")
+            runJavaScript("startOnboarding()", operation: "start onboarding")
             return
         }
 
         showMainView()
     }
 
-    private func showMainView() {
-        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { (state, error) in
-            DispatchQueue.main.async {
-                guard let state = state, error == nil else {
-                    self.webView.evaluateJavaScript("show(null, true)")
-                    return
-                }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        handleNavigationError(error)
+    }
 
-                if #available(macOS 13, *) {
-                    self.webView.evaluateJavaScript("show(\(state.isEnabled), true)")
-                } else {
-                    self.webView.evaluateJavaScript("show(\(state.isEnabled), false)")
-                }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        handleNavigationError(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Self.logger.error("The host web content process terminated")
+        showError(title: "Unable to Display AutoPiP", message: "Close and reopen AutoPiP to reload its interface.")
+    }
+
+    private func handleNavigationError(_ error: any Error) {
+        // Cancelling a previous navigation is expected when a new page starts loading.
+        guard (error as NSError).code != NSURLErrorCancelled || (error as NSError).domain != NSURLErrorDomain else { return }
+        Self.logger.error("Could not load the host interface: \(error.localizedDescription)")
+        showError(title: "Unable to Load AutoPiP", message: "Close and reopen AutoPiP to try again.")
+    }
+
+    private func runJavaScript(_ script: String, operation: String) {
+        webView.evaluateJavaScript(script) { _, error in
+            if let error {
+                Self.logger.error("Could not \(operation, privacy: .public): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func showMainView() {
+        stateTask?.cancel()
+        stateTask = Task { [weak self] in
+            do {
+                let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: extensionBundleIdentifier)
+                guard !Task.isCancelled else { return }
+                self?.runJavaScript("show(\(state.isEnabled), true)", operation: "display the extension state")
+            } catch {
+                guard !Task.isCancelled else { return }
+                Self.logger.error("Could not read the Safari extension state: \(error.localizedDescription)")
+                self?.runJavaScript("show(null, true)", operation: "display the unknown extension state")
             }
         }
 
@@ -78,51 +102,39 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
             let json = """
             {autoCheck:\(uc.automaticallyChecksForUpdates),autoDownload:\(uc.automaticallyDownloadsUpdates),beta:\(uc.isBetaUpdatesEnabled)}
             """
-            webView.evaluateJavaScript("setUpdateSettings(\(json))")
+            runJavaScript("setUpdateSettings(\(json))", operation: "display update settings")
         }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? String else { return }
+        guard let body = message.body as? String, let command = HostMessage(body: body) else {
+            Self.logger.error("Ignored an invalid host message")
+            return
+        }
 
-        if body == "open-preferences" {
+        let uc = (NSApp.delegate as? AppDelegate)?.updateController
+        switch command {
+        case .openPreferences:
             openSafariAndQuit()
-            return
-        }
-
-        if body.hasPrefix("open-url:") {
-            let urlString = String(body.dropFirst("open-url:".count))
-            if let url = URL(string: urlString) {
-                NSWorkspace.shared.open(url)
+        case .openURL(let url):
+            if !NSWorkspace.shared.open(url) {
+                Self.logger.error("Could not open a support link")
             }
-            return
-        }
-
-        if body.hasPrefix("onboarding-done:") {
-            let jsonString = String(body.dropFirst("onboarding-done:".count))
-            handleOnboardingDone(jsonString)
-            return
-        }
-
-        guard let uc = (NSApp.delegate as? AppDelegate)?.updateController else { return }
-
-        switch body {
-        case "check-for-updates":
-            uc.checkForUpdates()
-        case let s where s.hasPrefix("set-auto-check:"):
-            uc.automaticallyChecksForUpdates = s.hasSuffix("true")
-        case let s where s.hasPrefix("set-auto-download:"):
-            uc.automaticallyDownloadsUpdates = s.hasSuffix("true")
-        case let s where s.hasPrefix("set-beta:"):
-            uc.isBetaUpdatesEnabled = s.hasSuffix("true")
-        default:
-            break
+        case .onboardingDone(let settings):
+            handleOnboardingDone(settings)
+        case .checkForUpdates:
+            uc?.checkForUpdates()
+        case .setAutoCheck(let enabled):
+            uc?.automaticallyChecksForUpdates = enabled
+        case .setAutoDownload(let enabled):
+            uc?.automaticallyDownloadsUpdates = enabled
+        case .setBeta(let enabled):
+            uc?.isBetaUpdatesEnabled = enabled
         }
     }
 
-    private func handleOnboardingDone(_ jsonString: String) {
-        guard let settings = OnboardingSettings(jsonString: jsonString),
-              let uc = (NSApp.delegate as? AppDelegate)?.updateController else { return }
+    private func handleOnboardingDone(_ settings: OnboardingSettings) {
+        guard let uc = (NSApp.delegate as? AppDelegate)?.updateController else { return }
 
         if let autoCheck = settings.autoCheck {
             uc.automaticallyChecksForUpdates = autoCheck
@@ -139,16 +151,30 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
     }
 
     private func openSafariAndQuit() {
-        SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { error in
-            DispatchQueue.main.async {
-                if error != nil, let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
-                    NSWorkspace.shared.openApplication(at: safariURL, configuration: NSWorkspace.OpenConfiguration())
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    NSApplication.shared.terminate(nil)
-                }
+        guard safariTask == nil else { return }
+        safariTask = Task { [weak self] in
+            defer { self?.safariTask = nil }
+            do {
+                try await SafariLauncher().openPreferencesOrSafari()
+                guard !Task.isCancelled, self != nil else { return }
+                NSApplication.shared.terminate(nil)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                Self.logger.error("Could not open Safari: \(error.localizedDescription)")
+                self?.showError(title: "Safari Could Not Be Opened", message: "Try again, or open Safari and enable AutoPiP in Settings > Extensions.")
             }
         }
+    }
+
+    private func showError(title: String, message: String) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window)
     }
 
 }

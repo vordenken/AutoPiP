@@ -8,7 +8,8 @@
 import Cocoa
 
 @main
-class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
     
     let updateController = UpdateController()
     
@@ -37,7 +38,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Close AutoPiP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         
-        // Support Menu statt Help Menu
+        // Support menu
         let supportMenu = NSMenu(title: "Support")
         let supportMenuItem = NSMenuItem(title: "Support", action: nil, keyEquivalent: "")
         supportMenuItem.submenu = supportMenu

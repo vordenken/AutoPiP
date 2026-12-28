@@ -22,6 +22,9 @@ The Xcode project contains two product targets plus unit and UI test targets:
 AutoPiP/                                  # Cocoa host app
   AppDelegate.swift                       # App lifecycle and update controller
   ViewController.swift                    # WKWebView/native message bridge
+  HostMessage.swift                       # Validated host messages and onboarding settings
+  SafariLauncher.swift                    # Safari settings launch and fallback
+  WeakScriptMessageHandler.swift          # Weak WebKit message forwarding
   UpdateController.swift                  # Sparkle wrapper and beta channel
   Resources/Base.lproj/Main.html          # Host UI
   Resources/{Script.js,Style.css}          # Host UI behavior and styling
@@ -78,6 +81,9 @@ JavaScript is plain ES2020, and Swift follows normal Xcode formatting.
 - `popup.js` persists extension settings and broadcasts changes to open tabs.
 - `ViewController.swift` receives host-page messages and forwards update settings
   to `UpdateController`.
+- `HostMessage.swift` validates existing host message strings and strictly decodes
+  Boolean settings. `SafariLauncher.swift` awaits Safari settings or fallback
+  launch success before the host app quits.
 - `UpdateController.swift` owns Sparkle preferences and allowed beta channels.
 - `OnboardingCompleted` and `BetaUpdatesEnabled` are stored in `UserDefaults`.
 - Extension preferences, lists, and shortcut configuration are stored in
@@ -159,6 +165,9 @@ tags, and the Sparkle tools use `SPARKLE_VERSION`, which tests require to match
 
 ### Swift
 
+- Use Swift 6 language mode and complete concurrency checking in every target.
+  The host app uses MainActor default isolation; Approachable Concurrency is
+  enabled project-wide on toolchains that support these settings.
 - Use four-space indentation and Xcode's standard style.
 - Keep identifiers, comments, and user-facing strings in English.
 - Prefer the narrowest practical access level (`private` or `fileprivate`).
@@ -320,5 +329,5 @@ refactors, proceed on a feature branch and open a pull request.
 
 ---
 
-*Last updated: 2026-08-31. Keep this file synchronized with architecture,
+*Last updated: 2026-10-20. Keep this file synchronized with architecture,
 testing, manifest, and release-workflow changes.*
