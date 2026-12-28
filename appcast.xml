@@ -9,6 +9,29 @@
 <p style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:8px 12px;margin-bottom:12px;color:#856404;font-size:0.9em;">&#9888; <strong>Beta Release</strong> - This version may be unstable. Only install it if you want to test new features early.</p>
 <h3>Fixes</h3>
 <ul>
+<li>Restore automatic PiP when Safari still reports an inline video as the active PiP player</li>
+<li>Restore automatic PiP when switching macOS Spaces with a replacement YouTube player such as Vinegar</li>
+<li>Close automatic PiP when returning to Safari even if another extension consumes visibility events</li>
+<li>Reject malformed host update settings without changing saved preferences</li>
+<li>Keep AutoPiP open when Safari cannot be opened, and report interface and extension-state errors</li>
+<li>Break the host WebKit message-handler retain cycle and restrict direct Sparkle updater access</li>
+</ul>
+<h3>Under the Hood</h3>
+<ul>
+<li>Enable Swift 6 concurrency checks and main-actor isolation</li>
+<li>Add regression tests for settings validation, Safari launch failures, memory lifetime, and host onboarding and update controls</li>
+</ul>
+]]></description>
+            <pubDate>Mon, 28 Dec 2026 12:34:07 +0000</pubDate>
+            <enclosure url="https://github.com/vordenken/AutoPiP/releases/download/v2.1.1-beta2/AutoPiP.dmg" sparkle:version="48" sparkle:shortVersionString="2.1.1-beta2" sparkle:edSignature="5wuDGhgJ9/MJ7zXVVYTEOY/m9pql6SM3W99o96b3dQFMm5oBN5+//cw6h5M/YWxLqSNb6r5foROOuBCTxXKCCg==" length="1431319" type="application/octet-stream"/>
+        </item>
+        <item>
+            <title>Version 2.1.1 (Beta)</title>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+<p style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:8px 12px;margin-bottom:12px;color:#856404;font-size:0.9em;">&#9888; <strong>Beta Release</strong> - This version may be unstable. Only install it if you want to test new features early.</p>
+<h3>Fixes</h3>
+<ul>
 <li>Restore automatic PiP when switching macOS Spaces with a replacement YouTube player such as Vinegar</li>
 <li>Close automatic PiP when returning to Safari even if another extension consumes visibility events</li>
 </ul>
