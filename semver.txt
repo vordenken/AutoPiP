@@ -1,8 +1,16 @@
 2.1.1
 ---
 ### Fixes
+- Restore automatic PiP when Safari still reports an inline video as the active PiP player
 - Restore automatic PiP when switching macOS Spaces with a replacement YouTube player such as Vinegar
 - Close automatic PiP when returning to Safari even if another extension consumes visibility events
+- Reject malformed host update settings without changing saved preferences
+- Keep AutoPiP open when Safari cannot be opened, and report interface and extension-state errors
+- Break the host WebKit message-handler retain cycle and restrict direct Sparkle updater access
+
+### Under the Hood
+- Enable Swift 6 concurrency checks and main-actor isolation
+- Add regression tests for settings validation, Safari launch failures, memory lifetime, and host onboarding and update controls
 
 ## 2.1.0
 ### What's New
