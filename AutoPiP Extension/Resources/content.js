@@ -282,10 +282,11 @@ function isSiteBlocked() {
     return isBlocked;
 }
 
-// Helper function for PiP status
 function isPiPActive(video) {
-    return document.pictureInPictureElement ||
-        (video.webkitPresentationMode && video.webkitPresentationMode === 'picture-in-picture');
+    // Safari can keep pointing to this video after it has returned inline.
+    const mode = video.webkitPresentationMode;
+    return mode === 'picture-in-picture' ||
+        (mode !== 'inline' && document.pictureInPictureElement === video);
 }
 
 // Helper function to check if element is in viewport
@@ -536,11 +537,13 @@ function enablePiP() {
         return;
     }
 
-    if (isPiPActive(video)) return;
+    // Do not replace another player's active PiP on an automatic trigger.
+    const current = document.pictureInPictureElement;
+    if (isPiPActive(video) || (current && current !== video && isPiPActive(current))) return;
     
     try {
         if (setWebkitPresentationMode(video, 'picture-in-picture')) {
-            debugLog('PiP enabled successfully');
+            debugLog('Requested PiP');
         } else {
             debugLog('PiP not supported on this video element');
         }
@@ -567,7 +570,7 @@ function disablePiP() {
     try {
         if (setWebkitPresentationMode(video, 'inline')) {
             hiddenBlurPiP = false;
-            debugLog('PiP disabled successfully');
+            debugLog('Requested inline playback');
         } else {
             debugLog('PiP disable failed - webkit API not available');
         }

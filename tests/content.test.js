@@ -157,6 +157,46 @@ test('trusted tab switch enters and leaves Picture-in-Picture', () => {
     assert.deepEqual(harness.video.presentationModes, ['picture-in-picture', 'inline']);
 });
 
+test('a stale Safari PiP element does not block an inline video', () => {
+    const { document, video } = loadContentScript();
+    document.pictureInPictureElement = video;
+    document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(video.presentationModes, []);
+
+    document.hidden = true;
+    document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(video.presentationModes, ['picture-in-picture']);
+});
+
+test('tab switches leave another video in PiP alone', () => {
+    const { document, video } = loadContentScript();
+    const other = createVideo({ webkitPresentationMode: 'picture-in-picture' });
+    document.pictureInPictureElement = other;
+    for (const hidden of [true, false]) {
+        document.hidden = hidden;
+        document.dispatch('visibilitychange', { isTrusted: true });
+    }
+    assert.deepEqual(video.presentationModes, []);
+    assert.deepEqual(other.presentationModes, []);
+});
+
+test('a stale inline element cannot block a replacement player', () => {
+    const { document, video } = loadContentScript();
+    document.pictureInPictureElement = createVideo();
+    document.hidden = true;
+    document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(video.presentationModes, ['picture-in-picture']);
+});
+
+test('the standard PiP element is respected when WebKit mode is unavailable', () => {
+    const { document, video } = loadContentScript();
+    delete video.webkitPresentationMode;
+    document.pictureInPictureElement = video;
+    document.hidden = true;
+    document.dispatch('visibilitychange', { isTrusted: true });
+    assert.deepEqual(video.presentationModes, []);
+});
+
 test('untrusted visibility events are ignored', () => {
     const harness = loadContentScript();
 
