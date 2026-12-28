@@ -6,15 +6,41 @@
 //
 
 import Cocoa
+import SafariServices
 
 @main
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+
+    private static let extensionStateArgument = "--report-safari-extension-state"
     
-    let updateController = UpdateController()
+    private(set) lazy var updateController = UpdateController()
     
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if ProcessInfo.processInfo.arguments.contains(Self.extensionStateArgument) {
+            reportSafariExtensionState()
+            return
+        }
+        // Start Sparkle only for a normal host launch.
+        _ = updateController
         setupMenu()
+    }
+
+    private func reportSafariExtensionState() {
+        NSApp.setActivationPolicy(.prohibited)
+        NSApp.windows.forEach { $0.orderOut(nil) }
+
+        Task {
+            let output: String
+            do {
+                let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: extensionBundleIdentifier)
+                output = "AUTOPIP_EXTENSION_ENABLED=\(state.isEnabled)\n"
+            } catch {
+                output = "AUTOPIP_EXTENSION_ERROR=\(error.localizedDescription)\n"
+            }
+            FileHandle.standardOutput.write(Data(output.utf8))
+            NSApp.terminate(nil)
+        }
     }
     
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
